@@ -27,6 +27,13 @@ Claude Desktop (`claude_desktop_config.json`) or Cursor (`~/.cursor/mcp.json`):
 
 Try it without an account: set `CRAWLNUDGE_MOCK=1` instead of the key.
 
+Docker:
+
+```bash
+docker build -t crawlnudge-mcp .
+docker run -i --rm -e CRAWLNUDGE_API_KEY=cn_live_… crawlnudge-mcp
+```
+
 ## Tools
 
 | Tool | Credits | What it does |
