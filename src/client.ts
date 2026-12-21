@@ -81,17 +81,19 @@ export function freeCheckAt(submitted: Date): Date {
 }
 
 export class HttpApi implements Api {
-  constructor(private key: string, private base = "https://api.crawlnudge.com/v1") {}
+  /** extra: headers sent with every call (the HTTP server passes the client's IP and country on). */
+  constructor(private key: string, private base = "https://api.crawlnudge.com/v1", private extra: Record<string, string> = {}) {}
 
   private async call<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
     const res = await fetch(this.base + path, {
       method,
-      headers: { Authorization: `Bearer ${this.key}`, "Content-Type": "application/json", "User-Agent": "crawlnudge-mcp/1.3", ...headers },
+      headers: { "User-Agent": "crawlnudge-mcp/1.4", ...this.extra, Authorization: `Bearer ${this.key}`, "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : {};
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { if (res.ok) throw new ApiError(502, "bad_response", "The CrawlNudge API sent an unreadable answer. Try again shortly."); }
     if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? `http_${res.status}`, data?.error?.message ?? res.statusText);
     return data as T;
   }

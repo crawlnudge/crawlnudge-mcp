@@ -11,7 +11,25 @@ MCP server for [CrawlNudge](https://crawlnudge.com): let Claude, Cursor or any M
 2. Open API keys in the app and create a key (`cn_live_…`).
 3. Add credits on the [pricing page](https://crawlnudge.com/pricing), or start in mock mode (below) without an account.
 
-## Install
+## Remote (no install)
+
+Endpoint: `https://mcp.crawlnudge.com/mcp` (Streamable HTTP). Send your key in the `Authorization` header.
+
+Cursor (`~/.cursor/mcp.json`), VS Code and other clients that take a URL and headers:
+
+```json
+{ "mcpServers": { "crawlnudge": { "url": "https://mcp.crawlnudge.com/mcp", "headers": { "Authorization": "Bearer cn_live_…" } } } }
+```
+
+Claude Code:
+
+```bash
+claude mcp add --transport http crawlnudge https://mcp.crawlnudge.com/mcp --header "Authorization: Bearer cn_live_…"
+```
+
+`Authorization: Bearer demo` connects to a demo account (no credits, nothing is sent) to try the tools. Claude.ai and ChatGPT connectors need sign-in (OAuth), which is not available yet; use the local server or a client above.
+
+## Install (local, stdio)
 
 Claude Code:
 
@@ -53,7 +71,8 @@ Tools that spend credits are not marked read-only, so clients ask before running
 ```bash
 npm install
 npm run build
-npm test        # stdio smoke test against the mock account
+npm test        # stdio smoke test against the mock account, then the HTTP server against a fake API
+npm run start:http   # HTTP server on 127.0.0.1:8085 (PORT, HOST)
 ```
 
 `CRAWLNUDGE_API_BASE` points the server at another API base (staging).

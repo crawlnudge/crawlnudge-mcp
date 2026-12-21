@@ -1,17 +1,19 @@
 {
   "name": "@crawlnudge/mcp",
-  "version": "1.3.0",
-  "description": "MCP server for CrawlNudge: submit URLs for crawling, check Google index status, rerun URLs that were not indexed.",
+  "version": "1.4.0",
+  "description": "MCP server for CrawlNudge: submit URLs for crawling, check Google index status, rerun URLs that were not indexed. Local (stdio) or remote (https://mcp.crawlnudge.com/mcp).",
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "node test/smoke.mjs",
-    "prepublishOnly": "npm run build && npm test"
+    "test": "node test/smoke.mjs && node test/http.mjs",
+    "prepublishOnly": "npm run build && npm test",
+    "start:http": "node dist/http.js"
   },
   "keywords": [
     "mcp",
     "mcp-server",
     "model-context-protocol",
+    "remote-mcp",
     "seo",
     "indexing",
     "google-index",
@@ -33,7 +35,8 @@
     "typescript": "^7.0.2"
   },
   "bin": {
-    "crawlnudge-mcp": "dist/index.js"
+    "crawlnudge-mcp": "dist/index.js",
+    "crawlnudge-mcp-http": "dist/http.js"
   },
   "files": [
     "dist",
