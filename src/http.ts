@@ -6,8 +6,9 @@
  *
  * Clients send their own CrawlNudge API key: `Authorization: Bearer cn_live_…`. The server keeps no state
  * and stores no key: each POST builds a server for that key and passes the key on to the API, which checks
- * it and charges credits. `Authorization: Bearer demo` uses the in-memory demo account (no API calls), so
- * directories can list and try the tools.
+ * it and charges credits. Without a key, clients may connect and list the tools (directories scan them);
+ * running a tool needs a key (401 otherwise). `Authorization: Bearer demo` uses the in-memory demo account
+ * (no API calls), so anyone can try the tools.
  */
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -49,11 +50,13 @@ function unauthorized(res: ServerResponse, message: string) {
 async function readBody(req: IncomingMessage): Promise<string> {
   let size = 0;
   const chunks: Buffer[] = [];
+  // Read to the end even when too large (and drop the rest), so the 413 reaches the client instead of a reset.
+  // nginx caps bodies at 1 MB in production, so this only matters for direct connections.
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new ApiError(413, "too_large", "Request body is larger than 1 MB.");
-    chunks.push(chunk as Buffer);
+    if (size <= MAX_BODY) chunks.push(chunk as Buffer);
   }
+  if (size > MAX_BODY) throw new ApiError(413, "too_large", "Request body is larger than 1 MB.");
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -71,6 +74,10 @@ function forwarded(req: IncomingMessage): Record<string, string> {
   if (country) out["CF-IPCountry"] = country;
   return out;
 }
+
+/** JSON-RPC methods that work without a key: connecting, listing and notifications. tools/call never does. */
+const PUBLIC_METHODS = new Set(["initialize", "ping", "tools/list", "prompts/list", "resources/list", "resources/templates/list"]);
+const isPublicMethod = (m: string) => PUBLIC_METHODS.has(m) || m.startsWith("notifications/");
 
 const methodsOf = (body: unknown): string[] =>
   (Array.isArray(body) ? body : [body]).map((m) => {
@@ -95,13 +102,8 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, ctx: { note:
 
   const auth = header(req, "authorization");
   const token = /^Bearer\s+(.+)$/i.exec(auth)?.[1]?.trim() ?? "";
-  if (!token) {
-    ctx.note = "no-auth";
-    unauthorized(res, `Missing API key. Send "Authorization: Bearer <your CrawlNudge API key>" (create one at https://app.crawlnudge.com), or "Bearer demo" to try the tools. Setup: ${DOCS}`);
-    return;
-  }
   const demo = token === "demo";
-  if (!demo && !KEY_RE.test(token)) {
+  if (token && !demo && !KEY_RE.test(token)) {
     ctx.note = "bad-key";
     unauthorized(res, "That is not a CrawlNudge API key. Keys start with cn_live_.");
     return;
@@ -117,10 +119,21 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, ctx: { note:
     return;
   }
   const methods = methodsOf(body);
-  ctx.note = `${demo ? "demo" : "key"} ${methods.join(",")}`;
 
-  const api: Api = demo ? new MockApi() : new HttpApi(token, API_BASE, forwarded(req));
-  if (!demo && methods.includes("initialize")) {
+  if (!token) {
+    // Without a key, clients and directories may connect and list the tools (the same list is public on
+    // GitHub and npm); running any tool needs a key.
+    if (!methods.every(isPublicMethod)) {
+      ctx.note = `no-auth ${methods.join(",")}`;
+      unauthorized(res, `Missing API key. Send "Authorization: Bearer <your CrawlNudge API key>" (create one at https://app.crawlnudge.com), or "Bearer demo" to try the tools. Setup: ${DOCS}`);
+      return;
+    }
+  }
+  ctx.note = `${!token ? "anon" : demo ? "demo" : "key"} ${methods.join(",")}`;
+
+  // Anonymous requests only list tools, so the demo account behind them is never called.
+  const api: Api = !token || demo ? new MockApi() : new HttpApi(token, API_BASE, forwarded(req));
+  if (token && !demo && methods.includes("initialize")) {
     // Check the key once per connection, so clients get a clear 401 instead of failing tool calls later.
     try {
       await api.wallet();

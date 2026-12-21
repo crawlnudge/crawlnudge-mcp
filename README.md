@@ -27,7 +27,7 @@ Claude Code:
 claude mcp add --transport http crawlnudge https://mcp.crawlnudge.com/mcp --header "Authorization: Bearer cn_live_…"
 ```
 
-`Authorization: Bearer demo` connects to a demo account (no credits, nothing is sent) to try the tools. Claude.ai and ChatGPT connectors need sign-in (OAuth), which is not available yet; use the local server or a client above.
+Without a key, clients can connect and list the tools; running a tool needs a key. `Authorization: Bearer demo` connects to a demo account (no credits, nothing is sent) to try the tools. Claude.ai and ChatGPT connectors need sign-in (OAuth), which is not available yet; use the local server or a client above.
 
 ## Install (local, stdio)
 

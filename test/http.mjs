@@ -45,16 +45,32 @@ const text = (r) => r.content.map((c) => c.text).join("\n");
 
 try {
   // No key, wrong key format, revoked key: 401 with WWW-Authenticate.
+  // Without a key: connecting and listing tools work (directory scanners), running a tool does not.
+  const seenBeforeAnon = seen.length;
   let r = await post({});
-  assert.equal(r.status, 401);
+  assert.equal(r.status, 200, "initialize works without a key");
+  assert.equal((await r.json()).result.serverInfo.name, "crawlnudge");
+  r = await post({}, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).result.tools.length, 9, "tools/list works without a key");
+  const anon = new Client({ name: "anon", version: "0" });
+  await anon.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp")));
+  assert.equal((await anon.listTools()).tools.length, 9, "an SDK client without a key can list tools");
+  await assert.rejects(anon.callTool({ name: "get_wallet", arguments: {} }), "tools/call without a key fails");
+  await anon.close().catch(() => {});
+  r = await post({}, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_wallet", arguments: {} } });
+  assert.equal(r.status, 401, "tools/call needs a key");
   assert.match(r.headers.get("www-authenticate"), /^Bearer realm="CrawlNudge"/);
   assert.equal(r.headers.get("access-control-allow-origin"), "*");
+  r = await post({}, [{ jsonrpc: "2.0", id: 4, method: "tools/list" }, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "get_wallet", arguments: {} } }]);
+  assert.equal(r.status, 401, "a batch with a tool call needs a key");
+  assert.equal(seen.length, seenBeforeAnon, "anonymous requests never call the API");
   r = await post({ Authorization: "Bearer hello" });
   assert.equal(r.status, 401);
   r = await post({ Authorization: `Bearer ${REVOKED}` });
   assert.equal(r.status, 401, "a key the API refuses is refused at initialize");
   assert.match((await r.json()).error.message, /invalid_api_key/);
-  console.log("auth: missing, malformed and refused keys get 401");
+  console.log("auth: no key lists tools but cannot run them; malformed and refused keys get 401");
 
   // Demo mode: the full tool set, no API calls.
   const before = seen.length;
