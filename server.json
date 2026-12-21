@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.crawlnudge/mcp",
+  "title": "CrawlNudge",
+  "description": "Submit URLs for crawling, check Google index status and rerun URLs that were not indexed.",
+  "websiteUrl": "https://crawlnudge.com/docs#mcp",
+  "repository": {
+    "url": "https://github.com/crawlnudge/crawlnudge-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://crawlnudge.com/brand/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "version": "1.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@crawlnudge/mcp",
+      "version": "1.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "CRAWLNUDGE_API_KEY",
+          "description": "Your CrawlNudge API key (cn_live_…), from https://app.crawlnudge.com",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
