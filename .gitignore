@@ -6,3 +6,4 @@ dist/
 *.key
 keyfile*
 .DS_Store
+*.pem
