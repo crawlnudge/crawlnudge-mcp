@@ -56,13 +56,14 @@ docker run -i --rm -e CRAWLNUDGE_API_KEY=cn_live_… crawlnudge-mcp
 
 | Tool | Credits | What it does |
 |---|---|---|
+| `get_pricing` | free | Credits per URL for each mode, the on-demand check rate and the credit packs on sale (USD) |
 | `get_wallet` | free | Available credits |
 | `estimate_cost` | free | Maximum charge for N URLs in a mode (no API call) |
 | `precheck_urls` | free | Status, noindex, robots.txt, canonical for up to 50 URLs |
 | `submit_urls` | the mode's price per URL that passes the pre-check | Creates a job (`standard`, `instant`, `bing` or `economy`); charged at submission (Economy from the separate Economy balance). `pay_with: "economy"` pays `instant` or `bing` jobs from the Economy balance too, same credits per URL, no day 3 check |
 | `list_jobs`, `get_job`, `get_job_urls` | free | Job and per-URL status |
 | `rerun_job` | like `submit_urls` | New job from not-indexed, rejected, all or listed URLs |
-| `check_index` | 1 per 10 URLs | On-demand Google index check (not for Bing jobs; works on jobs paid with Economy credits) |
+| `check_index` | 1 per 10 URLs, counted across checks | On-demand Google index check (not for Bing jobs; works on jobs paid with Economy credits) |
 
 Tools that spend credits are not marked read-only, so clients ask before running them.
 

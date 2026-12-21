@@ -12,10 +12,15 @@ const json = (r) => JSON.parse(text(r).split("\n\n").slice(1).join("\n\n"));
 
 const { tools } = await client.listTools();
 const names = tools.map((t) => t.name).sort();
-assert.deepEqual(names, ["check_index", "estimate_cost", "get_job", "get_job_urls", "get_wallet", "list_jobs", "precheck_urls", "rerun_job", "submit_urls"]);
+assert.deepEqual(names, ["check_index", "estimate_cost", "get_job", "get_job_urls", "get_pricing", "get_wallet", "list_jobs", "precheck_urls", "rerun_job", "submit_urls"]);
+assert.equal(tools.find((x) => x.name === "get_pricing").annotations.readOnlyHint, true);
 for (const t of ["submit_urls", "rerun_job", "check_index"]) assert.equal(tools.find((x) => x.name === t).annotations.readOnlyHint, false, t);
 console.log("tools:", names.join(", "));
 
+const price = await client.callTool({ name: "get_pricing", arguments: {} });
+console.log(text(price).split("\n")[0]);
+assert.match(text(price), /^Standard 1, Instant 10, Bing 10 credits per URL/);
+assert.equal(json(price).modes.length, 4);
 const w0 = json(await client.callTool({ name: "get_wallet", arguments: {} }));
 const sub = await client.callTool({ name: "submit_urls", arguments: { mode: "standard", urls: ["https://a.example/1/", "https://a.example/2/", "https://a.example/noindex-draft/"], idempotency_key: "smoke-1" } });
 const job = json(sub);

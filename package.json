@@ -1,6 +1,6 @@
 {
   "name": "@crawlnudge/mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "MCP server for CrawlNudge: submit URLs for crawling, check Google index status, rerun URLs that were not indexed. Local (stdio) or remote (https://mcp.crawlnudge.com/mcp).",
   "scripts": {
     "build": "tsc",

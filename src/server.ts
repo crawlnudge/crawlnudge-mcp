@@ -7,9 +7,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { Api, ApiError, defaultPay, Job, Mode, noCheck, paidWithEconomy, payAllowed, PayWith, UNIT } from "./client.js";
+import { Api, ApiError, defaultPay, Job, Mode, Pricing, noCheck, paidWithEconomy, payAllowed, PayWith, UNIT } from "./client.js";
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.5.0";
 
 /** A new MCP server whose tools call the given API (one per stdio process, one per HTTP request). */
 export function buildServer(api: Api): McpServer {
@@ -49,6 +49,13 @@ export function buildServer(api: Api): McpServer {
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, () => run(() => api.wallet(), (w) => `${w.available} credits available` + (w.held ? `, ${w.held} held by older jobs` : "")
     + (w.economy_available ? `, ${w.economy_available} Economy credits.` : ".")));
+
+  server.registerTool("get_pricing", {
+    title: "Prices and modes",
+    description: "Current prices: credits per URL for each mode (standard, instant, bing, economy), which balance pays for it, the on-demand index check rate, and the credit packs on sale with their USD price. Free, read-only. Use it before estimate_cost or submit_urls when the user asks what something costs or which mode to pick.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, () => run(() => api.pricing().then(summarizePricing), (p) => p.summary));
 
   server.registerTool("estimate_cost", {
     title: "Estimate a submission",
@@ -120,7 +127,7 @@ export function buildServer(api: Api): McpServer {
 
   server.registerTool("check_index", {
     title: "Check index status now",
-    description: "On-demand Google index check for all valid URLs of a job, or a list of URLs. It COSTS credits per batch of URLs (rounded up; the response gives cost_credits) and marks pending URLs it finds as indexed. The free day 3 check runs anyway, so only use this when the user asks (for example to re-check after day 3). Works on jobs paid with Economy credits too (the check is paid with regular credits). Not for Bing jobs.",
+    description: "On-demand Google index check for all valid URLs of a job, or a list of URLs. It COSTS credits: 1 credit per 10 URLs, counted across your checks (the remainder carries over to the next check, so cost_credits can be 0; get_pricing gives the current rate). It marks pending URLs it finds as indexed. The free day 3 check runs anyway, so only use this when the user asks (for example to re-check after day 3). Works on jobs paid with Economy credits too (the check is paid with regular credits). Not for Bing jobs.",
     inputSchema: {
       job_id: z.string().optional(),
       urls: z.array(z.string().url()).max(100).optional(),
@@ -133,4 +140,32 @@ export function buildServer(api: Api): McpServer {
   });
 
   return server;
+}
+
+/** The pricing payload for the model: modes, the check rate and packs with the USD price per 1,000 credits. */
+function summarizePricing(p: Pricing) {
+  const r = p.rules;
+  const modes = [
+    { mode: "standard", credits_per_url: r.credits_standard, balance: "credits", index_check: "free Google check on day 3" },
+    { mode: "instant", credits_per_url: r.credits_instant, balance: "credits, or Economy credits with pay_with economy (then no index check)", index_check: "free Google check on day 3 (paid with credits)" },
+    { mode: "bing", credits_per_url: r.credits_bing, balance: "credits, or Economy credits with pay_with economy", index_check: "none (submitted to Bing, not checked)" },
+    { mode: "economy", credits_per_url: r.credits_economy, balance: "Economy credits only", index_check: "none (reported as sent)" },
+  ];
+  const packs = p.data.map((k) => ({
+    name: k.name, balance: k.kind === "economy" ? "Economy credits" : "credits", credits: k.credits, price_usd: Number(k.price_usd),
+    usd_per_1000_credits: Math.round((Number(k.price_usd) / k.credits) * 1000 * 100) / 100,
+    ...(k.highlight ? { most_popular: true } : {}),
+  }));
+  const cheapest = (kind: string) => packs.filter((k) => k.balance === kind).sort((a, b) => a.price_usd - b.price_usd)[0];
+  const c = cheapest("credits"), e = cheapest("Economy credits");
+  const summary = `Standard ${r.credits_standard}, Instant ${r.credits_instant}, Bing ${r.credits_bing} credits per URL; Economy ${r.credits_economy} Economy credit per URL; on-demand check 1 credit per ${r.check_urls_per_credit} URLs.`
+    + (c ? ` Credit packs from $${c.price_usd} (${c.credits} credits)` : "") + (e ? `, Economy packs from $${e.price_usd} (${e.credits} Economy credits).` : ".");
+  return {
+    summary,
+    modes,
+    on_demand_check: { credits: 1, per_urls: r.check_urls_per_credit, note: "counted across checks; the remainder carries over" },
+    packs,
+    rules: "Credits are charged when a job is created; URLs the free pre-check rejects cost 0; no automatic refunds for URLs that are not indexed.",
+    pricing_page: "https://crawlnudge.com/pricing",
+  };
 }

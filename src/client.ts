@@ -52,7 +52,18 @@ export interface Api {
   jobUrls(id: string, q: { status?: UrlStatus; limit?: number }): Promise<{ data: JobUrl[] }>;
   rerun(id: string, body: RerunBody): Promise<Job>;
   checkIndex(body: { job_id?: string; urls?: string[] }): Promise<{ cost_credits: number; results: { url: string; indexed: boolean }[] }>;
+  /** Public prices: credits per URL for each mode, the on-demand check rate and the credit packs on sale. No key needed. */
+  pricing(): Promise<Pricing>;
 }
+
+export interface Pack { code: string; name: string; kind: "standard" | "economy"; price_usd: string; credits: number; highlight?: boolean; max_per_30_days?: number }
+export interface Pricing {
+  data: Pack[];
+  rules: { credits_standard: number; credits_instant: number; credits_bing: number; credits_economy: number; check_urls_per_credit: number; [k: string]: number };
+}
+
+/** Where the public prices come from (the same data as crawlnudge.com/pricing). */
+export const PRICING_URL = "https://crawlnudge.com/api/public/packs";
 
 export interface SubmitBody { name: string; mode: Mode; urls: string[]; pay_with?: PayWith }
 export interface RerunBody { scope: string; mode?: Mode; urls?: string[]; pay_with?: PayWith }
@@ -82,12 +93,13 @@ export function freeCheckAt(submitted: Date): Date {
 
 export class HttpApi implements Api {
   /** extra: headers sent with every call (the HTTP server passes the client's IP and country on). */
-  constructor(private key: string, private base = "https://api.crawlnudge.com/v1", private extra: Record<string, string> = {}) {}
+  constructor(private key: string, private base = "https://api.crawlnudge.com/v1", private extra: Record<string, string> = {},
+              private pricingUrl = process.env.CRAWLNUDGE_PRICING_URL || PRICING_URL) {}
 
   private async call<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
     const res = await fetch(this.base + path, {
       method,
-      headers: { "User-Agent": "crawlnudge-mcp/1.4", ...this.extra, Authorization: `Bearer ${this.key}`, "Content-Type": "application/json", ...headers },
+      headers: { "User-Agent": "crawlnudge-mcp/1.5", ...this.extra, Authorization: `Bearer ${this.key}`, "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
@@ -118,6 +130,11 @@ export class HttpApi implements Api {
   }
   rerun(id: string, body: RerunBody) { return this.call<Job>("POST", `/jobs/${encodeURIComponent(id)}/rerun`, body); }
   checkIndex(body: { job_id?: string; urls?: string[] }) { return this.call<any>("POST", "/index-checks", { ...body, provider: "crawlnudge" }); }
+  async pricing(): Promise<Pricing> {
+    const res = await fetch(this.pricingUrl, { headers: { Accept: "application/json", "User-Agent": "crawlnudge-mcp/1.5" }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, "Could not load prices. See https://crawlnudge.com/pricing");
+    return (await res.json()) as Pricing;
+  }
 }
 
 /** In-memory account with the same rules as the real service: free pre-check, credits charged at submission,
@@ -243,5 +260,17 @@ export class MockApi implements Api {
     });
     if (body.job_id) this.recount(body.job_id);
     return { cost_credits: cost, results };
+  }
+
+  async pricing(): Promise<Pricing> {
+    const pack = (code: string, name: string, kind: Pack["kind"], price_usd: string, credits: number, highlight = false): Pack => ({ code, name, kind, price_usd, credits, highlight, max_per_30_days: 0 });
+    return {
+      data: [
+        pack("starter", "Starter", "standard", "9.00", 500), pack("growth", "Growth", "standard", "29.00", 1800, true),
+        pack("agency", "Agency", "standard", "99.00", 7000), pack("scale", "Scale", "standard", "299.00", 25000),
+        pack("economy-50k", "Economy 50K", "economy", "300.00", 50000), pack("economy-200k", "Economy 200K", "economy", "600.00", 200000, true),
+      ],
+      rules: { credits_standard: UNIT.standard, credits_instant: UNIT.instant, credits_bing: UNIT.bing, credits_economy: UNIT.economy, check_urls_per_credit: 10 },
+    };
   }
 }

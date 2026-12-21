@@ -52,10 +52,10 @@ try {
   assert.equal((await r.json()).result.serverInfo.name, "crawlnudge");
   r = await post({}, { jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).result.tools.length, 9, "tools/list works without a key");
+  assert.equal((await r.json()).result.tools.length, 10, "tools/list works without a key");
   const anon = new Client({ name: "anon", version: "0" });
   await anon.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp")));
-  assert.equal((await anon.listTools()).tools.length, 9, "an SDK client without a key can list tools");
+  assert.equal((await anon.listTools()).tools.length, 10, "an SDK client without a key can list tools");
   await assert.rejects(anon.callTool({ name: "get_wallet", arguments: {} }), "tools/call without a key fails");
   await anon.close().catch(() => {});
   r = await post({}, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_wallet", arguments: {} } });
@@ -76,7 +76,7 @@ try {
   const before = seen.length;
   const demo = await connect("demo");
   const { tools } = await demo.listTools();
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 10);
   const w = await demo.callTool({ name: "get_wallet", arguments: {} });
   assert.match(text(w), /^\d+ credits available/);
   const sub = await demo.callTool({ name: "submit_urls", arguments: { mode: "standard", urls: ["https://a.example/1/"] } });
@@ -96,7 +96,7 @@ try {
   assert.equal(last.auth, `Bearer ${GOOD}`);
   assert.equal(last.ip, "203.0.113.9");
   assert.equal(last.country, "VN");
-  assert.match(last.ua, /crawlnudge-mcp\/1\.4\.0 \(remote\)/);
+  assert.match(last.ua, /crawlnudge-mcp\/1\.5\.0 \(remote\)/);
   console.log("key: wallet from the API, IP and country forwarded, API errors reach the client");
 
   // Scanners that only accept JSON still get an answer; GET is 405; big bodies are refused.
