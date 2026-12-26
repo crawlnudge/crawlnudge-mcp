@@ -4,17 +4,13 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 
-export type Mode = "standard" | "instant" | "bing" | "economy";
-/** The balance that pays: Economy credits pay for economy, instant and bing jobs; standard jobs use regular credits. */
-export type PayWith = "standard" | "economy";
+export type Mode = "standard" | "instant" | "bing";
 export type UrlStatus = "indexed" | "pending" | "not_indexed" | "not_checked" | "rejected";
 
 export interface Job {
   id: string;
   name: string;
   mode: Mode;
-  /** Balance that paid for the job (API v1 since Dec 19, 2026). */
-  pay_with?: PayWith;
   /** Whether the day 3 Google index check runs. */
   index_check?: boolean;
   status: "running" | "complete";
@@ -43,8 +39,7 @@ export class ApiError extends Error {
 }
 
 export interface Api {
-  /** economy_available: the separate Economy balance (Economy packs; pays for economy, instant and bing jobs). */
-  wallet(): Promise<{ available: number; held: number; economy_available?: number }>;
+  wallet(): Promise<{ available: number; held: number }>;
   precheck(urls: string[]): Promise<{ results: { url: string; ok: boolean; reason?: string; http_status?: number }[] }>;
   submit(body: SubmitBody, idempotencyKey?: string): Promise<Job>;
   listJobs(q: { status?: string; limit?: number }): Promise<{ data: Job[] }>;
@@ -56,32 +51,22 @@ export interface Api {
   pricing(): Promise<Pricing>;
 }
 
-export interface Pack { code: string; name: string; kind: "standard" | "economy"; price_usd: string; credits: number; highlight?: boolean; max_per_30_days?: number }
+export interface Pack { code: string; name: string; price_usd: string; credits: number; highlight?: boolean; max_per_30_days?: number }
 export interface Pricing {
   data: Pack[];
-  rules: { credits_standard: number; credits_instant: number; credits_bing: number; credits_economy: number; check_urls_per_credit: number; [k: string]: number };
+  rules: { credits_standard: number; credits_instant: number; credits_bing: number; check_urls_per_credit: number; [k: string]: number };
 }
 
 /** Where the public prices come from (the same data as crawlnudge.com/pricing). */
 export const PRICING_URL = "https://crawlnudge.com/api/public/packs";
 
-export interface SubmitBody { name: string; mode: Mode; urls: string[]; pay_with?: PayWith }
-export interface RerunBody { scope: string; mode?: Mode; urls?: string[]; pay_with?: PayWith }
+export interface SubmitBody { name: string; mode: Mode; urls: string[] }
+export interface RerunBody { scope: string; mode?: Mode; urls?: string[] }
 
 // Default prices for estimates and the mock account; the real price of a job comes back as credits_per_url.
-// Paid with Economy credits, instant and bing cost the same number of credits per URL.
-export const UNIT: Record<Mode, number> = { standard: 1, instant: 10, bing: 10, economy: 1 };
-/** The balance a job of this mode uses when pay_with is left out. */
-export const defaultPay = (m: Mode): PayWith => (m === "economy" ? "economy" : "standard");
-/** Whether a job was paid with Economy credits (older API answers have no pay_with: only economy jobs were). */
-export const paidWithEconomy = (j: Pick<Job, "mode" | "pay_with">) => (j.pay_with ?? defaultPay(j.mode)) === "economy";
-/** Jobs with no index check: Bing, and jobs paid with Economy credits (no add-on here). Their URLs close as not_checked once sent. */
-export const noCheck = (j: Pick<Job, "mode" | "pay_with" | "index_check">) =>
-  j.index_check != null ? !j.index_check : j.mode === "bing" || paidWithEconomy(j);
-/** The same rule the API applies: standard only with regular credits, economy only with Economy credits. */
-export function payAllowed(m: Mode, pay?: PayWith): boolean {
-  return !pay || (pay === "economy" ? m !== "standard" : m !== "economy");
-}
+export const UNIT: Record<Mode, number> = { standard: 1, instant: 10, bing: 10 };
+/** Jobs with no index check: Bing. Their URLs close as not_checked once sent. */
+export const noCheck = (j: Pick<Job, "mode" | "index_check">) => (j.index_check != null ? !j.index_check : j.mode === "bing");
 
 /** The free day 3 check: the first 23:00 UTC at least 72 hours after submission. */
 export function freeCheckAt(submitted: Date): Date {
@@ -141,7 +126,6 @@ export class HttpApi implements Api {
  *  one free Google index check on day 3 (none for Bing), no automatic refunds. */
 export class MockApi implements Api {
   private available = 1240;
-  private economy = 5000;
   private jobs = new Map<string, { job: Job; urls: JobUrl[] }>();
   private keys = new Map<string, string>();
 
@@ -166,23 +150,16 @@ export class MockApi implements Api {
 
   private create(body: SubmitBody, parent?: string) {
     const id = "job_01MOCK" + createHash("sha1").update(randomUUID()).digest("hex").slice(0, 6).toUpperCase();
-    if (!payAllowed(body.mode, body.pay_with)) throw new ApiError(400, "invalid_request", "pay_with must be 'standard' or 'economy'. Economy credits pay for economy, instant and bing jobs; standard URLs paid with Economy credits use mode 'economy'.");
-    const pay = body.pay_with ?? defaultPay(body.mode);
     const unit = UNIT[body.mode];
     const valid = body.urls.filter((u) => !this.reason(u));
-    if (pay === "economy") {
-      if (valid.length * unit > this.economy) throw new ApiError(402, "insufficient_credits", `This job needs ${valid.length * unit} Economy credits; ${this.economy} are available.`);
-      this.economy -= valid.length * unit;
-    } else {
-      if (valid.length * unit > this.available) throw new ApiError(402, "insufficient_credits", `This job needs ${valid.length * unit} credits; ${this.available} are available.`);
-      this.available -= valid.length * unit;
-    }
+    if (valid.length * unit > this.available) throw new ApiError(402, "insufficient_credits", `This job needs ${valid.length * unit} credits; ${this.available} are available.`);
+    this.available -= valid.length * unit;
     const urls = body.urls.map((url): JobUrl => {
       const r = this.reason(url);
-      // URLs with no index check (Bing, paid with Economy credits) are reported as sent straight away in the mock.
-      return { url, precheck: { status: r ?? "passed" }, index: { status: r ? "rejected" : body.mode === "bing" || pay === "economy" ? "not_checked" : "pending" }, credits: { state: r ? "none" : "settled", amount: r ? 0 : unit } };
+      // URLs with no index check (Bing) are reported as sent straight away in the mock.
+      return { url, precheck: { status: r ?? "passed" }, index: { status: r ? "rejected" : body.mode === "bing" ? "not_checked" : "pending" }, credits: { state: r ? "none" : "settled", amount: r ? 0 : unit } };
     });
-    const job: Job = { id, name: body.name, mode: body.mode, pay_with: pay, index_check: body.mode !== "bing" && pay !== "economy", status: "running", created_at: new Date().toISOString(), parent_id: parent ?? null, credits_per_url: unit,
+    const job: Job = { id, name: body.name, mode: body.mode, index_check: body.mode !== "bing", status: "running", created_at: new Date().toISOString(), parent_id: parent ?? null, credits_per_url: unit,
       counts: { submitted: 0, rejected: 0, valid: 0, indexed: 0, pending: 0, not_indexed: 0, not_checked: 0 }, credits: { model: "charged", held: 0, settled: 0, refunded: 0 } };
     const entry = { job, urls };
     this.jobs.set(id, entry);
@@ -212,7 +189,7 @@ export class MockApi implements Api {
     return e;
   }
 
-  async wallet() { return { available: this.available, held: 0, economy_available: this.economy }; }
+  async wallet() { return { available: this.available, held: 0 }; }
   async precheck(urls: string[]) { return { results: urls.map((url) => { const r = this.reason(url); return { url, ok: !r, ...(r ? { reason: r } : {}), http_status: r === "http_error" ? 404 : 200 }; }) }; }
   async submit(body: SubmitBody, key?: string) {
     if (key && this.keys.has(key)) return this.find(this.keys.get(key)!).job;
@@ -236,10 +213,7 @@ export class MockApi implements Api {
       : body.scope === "rejected" ? e.urls.filter((u) => u.precheck.status !== "passed")
       : e.urls.filter((u) => u.index.status !== "pending");
     if (!pick.length) throw new ApiError(400, "invalid_request", "Nothing to rerun for that scope.");
-    // Like the API: the same mode keeps the parent's balance unless pay_with says otherwise.
-    const mode = body.mode ?? e.job.mode;
-    const pay = body.pay_with ?? (mode === e.job.mode ? e.job.pay_with : undefined);
-    return this.create({ name: e.job.name + " · rerun", mode, urls: pick.map((u) => u.url), pay_with: pay }, id).job;
+    return this.create({ name: e.job.name + " · rerun", mode: body.mode ?? e.job.mode, urls: pick.map((u) => u.url) }, id).job;
   }
   async checkIndex(body: { job_id?: string; urls?: string[] }) {
     let targets: { url: string; row?: JobUrl }[] = [];
@@ -250,7 +224,7 @@ export class MockApi implements Api {
     } else {
       targets = (body.urls ?? []).map((url) => ({ url }));
     }
-    const cost = Math.ceil(targets.length / 10);
+    const cost = Math.ceil(targets.length / 5);
     if (cost > this.available) throw new ApiError(402, "insufficient_credits", `This check costs ${cost} credits; ${this.available} are available.`);
     this.available -= cost;
     const results = targets.map((t) => {
@@ -263,14 +237,14 @@ export class MockApi implements Api {
   }
 
   async pricing(): Promise<Pricing> {
-    const pack = (code: string, name: string, kind: Pack["kind"], price_usd: string, credits: number, highlight = false): Pack => ({ code, name, kind, price_usd, credits, highlight, max_per_30_days: 0 });
+    const pack = (code: string, name: string, price_usd: string, credits: number, highlight = false): Pack => ({ code, name, price_usd, credits, highlight, max_per_30_days: 0 });
     return {
       data: [
-        pack("starter", "Starter", "standard", "9.00", 500), pack("growth", "Growth", "standard", "29.00", 1800, true),
-        pack("agency", "Agency", "standard", "99.00", 7000), pack("scale", "Scale", "standard", "299.00", 25000),
-        pack("economy-50k", "Economy 50K", "economy", "300.00", 50000), pack("economy-200k", "Economy 200K", "economy", "600.00", 200000, true),
+        pack("starter", "Starter", "9.00", 500), pack("growth", "Growth", "29.00", 1800, true),
+        pack("agency", "Agency", "99.00", 15000), pack("scale", "Scale", "299.00", 100000),
+        pack("volume-200k", "Volume 200K", "500.00", 200000), pack("volume-500k", "Volume 500K", "1200.00", 500000),
       ],
-      rules: { credits_standard: UNIT.standard, credits_instant: UNIT.instant, credits_bing: UNIT.bing, credits_economy: UNIT.economy, check_urls_per_credit: 10 },
+      rules: { credits_standard: UNIT.standard, credits_instant: UNIT.instant, credits_bing: UNIT.bing, check_urls_per_credit: 5 },
     };
   }
 }

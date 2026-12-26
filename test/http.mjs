@@ -18,7 +18,7 @@ const api = createServer((req, res) => {
     res.writeHead(401).end(JSON.stringify({ error: { code: "invalid_api_key", message: "Invalid API key." } }));
     return;
   }
-  if (req.url === "/v1/wallet") res.end(JSON.stringify({ available: 77, held: 0, economy_available: 0 }));
+  if (req.url === "/v1/wallet") res.end(JSON.stringify({ available: 77, held: 0 }));
   else res.writeHead(404).end(JSON.stringify({ error: { code: "not_found", message: "No such thing." } }));
 });
 await new Promise((r) => api.listen(0, "127.0.0.1", r));
@@ -96,7 +96,7 @@ try {
   assert.equal(last.auth, `Bearer ${GOOD}`);
   assert.equal(last.ip, "203.0.113.9");
   assert.equal(last.country, "VN");
-  assert.match(last.ua, /crawlnudge-mcp\/1\.5\.0 \(remote\)/);
+  assert.match(last.ua, /crawlnudge-mcp\/1\.6\.0 \(remote\)/);
   console.log("key: wallet from the API, IP and country forwarded, API errors reach the client");
 
   // Scanners that only accept JSON still get an answer; GET is 405; big bodies are refused.
