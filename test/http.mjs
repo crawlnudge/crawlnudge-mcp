@@ -96,7 +96,7 @@ try {
   assert.equal(last.auth, `Bearer ${GOOD}`);
   assert.equal(last.ip, "203.0.113.9");
   assert.equal(last.country, "VN");
-  assert.match(last.ua, /crawlnudge-mcp\/1\.6\.0 \(remote\)/);
+  assert.match(last.ua, /crawlnudge-mcp\/1\.6\.1 \(remote\)/);
   console.log("key: wallet from the API, IP and country forwarded, API errors reach the client");
 
   // Scanners that only accept JSON still get an answer; GET is 405; big bodies are refused.

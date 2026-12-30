@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { Api, ApiError, Pricing, noCheck, UNIT } from "./client.js";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.6.1";
 
 /** A new MCP server whose tools call the given API (one per stdio process, one per HTTP request). */
 export function buildServer(api: Api): McpServer {
@@ -141,7 +141,7 @@ function summarizePricing(p: Pricing) {
   const packs = p.data.map((k) => ({
     name: k.name, credits: k.credits, price_usd: Number(k.price_usd),
     usd_per_1000_credits: Math.round((Number(k.price_usd) / k.credits) * 1000 * 100) / 100,
-    ...(k.highlight ? { most_popular: true } : {}),
+    ...(k.highlight ? { recommended: true } : {}),
   }));
   const c = packs.slice().sort((a, b) => a.price_usd - b.price_usd)[0];
   const summary = `Standard ${r.credits_standard}, Instant ${r.credits_instant}, Bing ${r.credits_bing} credits per URL; on-demand check 1 credit per ${r.check_urls_per_credit} URLs.`

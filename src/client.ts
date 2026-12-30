@@ -240,8 +240,8 @@ export class MockApi implements Api {
     const pack = (code: string, name: string, price_usd: string, credits: number, highlight = false): Pack => ({ code, name, price_usd, credits, highlight, max_per_30_days: 0 });
     return {
       data: [
-        pack("starter", "Starter", "9.00", 500), pack("growth", "Growth", "29.00", 1800, true),
-        pack("agency", "Agency", "99.00", 15000), pack("scale", "Scale", "299.00", 100000),
+        pack("starter", "Starter", "9.00", 500), pack("growth", "Growth", "29.00", 1800),
+        pack("agency", "Agency", "99.00", 15000, true), pack("scale", "Scale", "299.00", 100000),
         pack("volume-200k", "Volume 200K", "500.00", 200000), pack("volume-500k", "Volume 500K", "1200.00", 500000),
       ],
       rules: { credits_standard: UNIT.standard, credits_instant: UNIT.instant, credits_bing: UNIT.bing, check_urls_per_credit: 5 },

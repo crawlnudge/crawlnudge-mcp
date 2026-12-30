@@ -21,6 +21,8 @@ const price = await client.callTool({ name: "get_pricing", arguments: {} });
 console.log(text(price).split("\n")[0]);
 assert.match(text(price), /^Standard 1, Instant 10, Bing 10 credits per URL/);
 assert.equal(json(price).modes.length, 3);
+assert.deepEqual(json(price).packs.filter((k) => k.recommended).map((k) => k.name), ["Agency"]);
+assert.doesNotMatch(text(price), /most_popular/);
 const w0 = json(await client.callTool({ name: "get_wallet", arguments: {} }));
 const sub = await client.callTool({ name: "submit_urls", arguments: { mode: "standard", urls: ["https://a.example/1/", "https://a.example/2/", "https://a.example/noindex-draft/"], idempotency_key: "smoke-1" } });
 const job = json(sub);
